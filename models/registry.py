@@ -112,6 +112,17 @@ def detect_arch(path: Path) -> str | None:
     return None
 
 
+MOSS_UNSUPPORTED_LORA_ARCH = "moss_image_unsupported"
+# The MOSS LoRA loader maps dotted DiT names such as
+# ``layers.0.proj.q.lora_A.weight``. Kohya/LyCORIS sliders use underscore names
+# such as ``lora_unet_layers_0_proj_qkv``, which it cannot apply.
+_MOSS_LORA_KEY = re.compile(r"layers\.\d+\.proj\.(?:q|k|v|o|qkv|ffn_down|ffn_up_gate)\.")
+
+
+def _moss_lora_keys_supported(keys: list[str]) -> bool:
+    return any(_MOSS_LORA_KEY.search(key) for key in keys)
+
+
 def _lora_namespace_arch(lora_path: Path) -> str | None:
     """Reserve explicit LoRA subdirectories for non-image model families.
 
@@ -250,7 +261,7 @@ def detect_lora_arch(lora_path: Path) -> str | None:
     plain ``"flux"`` for unclassifiable FLUX-family LoRAs.
     """
     namespace_arch = _lora_namespace_arch(lora_path)
-    if namespace_arch:
+    if namespace_arch and namespace_arch != "moss_image":
         return namespace_arch
 
     try:
@@ -258,7 +269,10 @@ def detect_lora_arch(lora_path: Path) -> str | None:
             keys = list(f.keys())
             metadata = f.metadata() or {}
     except Exception:
-        return None
+        return namespace_arch
+
+    if namespace_arch == "moss_image":
+        return "moss_image" if _moss_lora_keys_supported(keys) else MOSS_UNSUPPORTED_LORA_ARCH
 
     # Check safetensors metadata first
     base_version = metadata.get("ss_base_model_version", "").lower()
