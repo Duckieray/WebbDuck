@@ -132,6 +132,26 @@ appearance from LoRAs or one or two short tags rather than a paragraph.
 CharRef v2 (`charref_v2`) is also recognized, but it was trained on anime art and
 does not keep photographic faces reliably.
 
+### Face swap (post-generation)
+
+`face_swap` is an optional pass that runs after any checkpoint finishes. The face
+of the largest person in each image is replaced with the face of a reference photo,
+using InsightFace's `inswapper_128`. The prompt, LoRAs and composition stay as
+generated, so prompts that would pull a reference-conditioned likeness away from the
+person can be used freely.
+
+- The weights are not bundled. Download `inswapper_128.onnx` into
+  `~/.insightface/models/` or set `WEBBDUCK_FACE_SWAP_MODEL`. Check the model's
+  license before using it in a public or commercial project.
+- Send the form field `face_swap` as JSON:
+  `{"enabled": true, "reference_image": "/abs/path/photo.png"}`. The reference
+  must contain a detectable face.
+- The pass is best-effort. An image with no detectable face, a missing model, or a
+  failure in one image is returned unchanged, and the reason is recorded in the
+  metadata under `face_swap_debug`.
+- The swap replaces the face only. Hair, ears and skin tone come from the
+  generation, so a hair colour that differs from the reference will stay different.
+
 ### Prompt and Token Count
 
 - Prompt length is checked by the backend tokenizer.

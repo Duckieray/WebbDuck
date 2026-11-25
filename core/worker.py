@@ -14,6 +14,7 @@ from pathlib import Path
 from datetime import datetime
 
 from core.model_runtime import run_selected_model
+from core.face_swap import apply_face_swap
 from core.exceptions import GenerationCancelledError
 from core.gpu_lease import get_gpu_lease, release_gpu_lease, wait_for_gpu_lease_async
 from core.runtime import runtime_error_hint
@@ -347,6 +348,18 @@ async def gpu_worker(queue):
             )
             gen_finished_monotonic = time.perf_counter()
             gen_finished_utc = datetime.utcnow().isoformat() + "Z"
+
+            face_swap_request = job["settings"].get("face_swap")
+            if face_swap_request:
+                update_stage("Swapping face")
+                await broadcast_state(snapshot())
+                images, face_swap_notes = await loop.run_in_executor(
+                    None,
+                    apply_face_swap,
+                    images,
+                    face_swap_request,
+                )
+                job["settings"]["face_swap_debug"] = face_swap_notes
 
             # Ensure actual seed is saved in metadata
             job["settings"]["seed"] = seed

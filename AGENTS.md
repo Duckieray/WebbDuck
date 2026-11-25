@@ -151,6 +151,7 @@ Key folders:
 - `WEBBDUCK_STRICT_DEVICE=1` (fail fast instead of auto fallback)
 - `WEBBDUCK_GPU_LEASE_WAIT_SECONDS` (default: `180`; fail fast if GPU lease is stuck)
 - `WEBBDUCK_USE_IPC_COLLECT=1` (optional; enables aggressive CUDA IPC cleanup)
+- `WEBBDUCK_FACE_SWAP_MODEL` (optional; path to `inswapper_128.onnx` for the post-generation face swap; default `~/.insightface/models/inswapper_128.onnx`)
 
 Isolated backend runtimes (see `runtime_requirements/*.txt` and `docs/DEVELOPMENT.md`):
 

@@ -127,6 +127,13 @@ outside a head-shaped oval that stops just below the chin, cached under
 `.moss_identity_cache`. The adapter copies whatever it sees, so the full photo
 reproduces the costume and background, and a wider oval (past the chin) carries the
 clothing in.
+Face swap is a separate post-generation step, not part of the identity adapter:
+`core/face_swap.py` runs in `core/worker.py` after `run_selected_model` returns and
+before `save_images`, for any backend. It is requested with the `face_swap` form
+field (`{"enabled": true, "reference_image": ...}`), loads InsightFace `buffalo_l` for
+detection and `inswapper_128` for the swap on CPU, and records `face_swap_debug` in
+the metadata. Failures return the image unchanged with a note.
+
 `identity_adapter.reference_crop` is `face` (default) or `full`; `reference_face_masked`
 reports whether a face was found, and photos with no detectable face pass through.
 

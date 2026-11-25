@@ -52,6 +52,7 @@ from server.image_edit import (
     web_path as edit_web_path,
 )
 from core.worker import gpu_worker
+from core.face_swap import normalize_face_swap_request
 from models.registry import (
     MODEL_REGISTRY,
     LORA_REGISTRY,
@@ -893,6 +894,7 @@ async def test(
     smart_extend_pyramid_trigger_ratio: float = Form(SMART_EXTEND_PYRAMID_TRIGGER_RATIO_DEFAULT),
     clip_skip: int = Form(None),
     identity_adapter: str = Form("{}"),
+    face_swap: str = Form(""),
     vae_decoder: str = Form(""),
     vae_decoder_output: str = Form(""),
     face_detailer: str = Form(""),
@@ -930,6 +932,7 @@ async def test(
         "loras": lora_list,
         "embeddings": embedding_list,
         "identity_adapter": identity_adapter_dict,
+        "face_swap": _parse_face_swap_request(face_swap),
         "vae_decoder": vae_decoder.strip(),
         "vae_decoder_output": vae_decoder_output.strip(),
         "face_detailer": _parse_face_detailer_settings(face_detailer),
@@ -1068,6 +1071,7 @@ async def generate(
     smart_extend_pyramid_initializer: str = Form("edge_strips"),
     clip_skip: int = Form(None),
     identity_adapter: str = Form("{}"),
+    face_swap: str = Form(""),
     vae_decoder: str = Form(""),
     vae_decoder_output: str = Form(""),
     face_detailer: str = Form(""),
@@ -1110,6 +1114,7 @@ async def generate(
         "loras": lora_list,
         "embeddings": embedding_list,
         "identity_adapter": identity_adapter_dict,
+        "face_swap": _parse_face_swap_request(face_swap),
         "vae_decoder": vae_decoder.strip(),
         "vae_decoder_output": vae_decoder_output.strip(),
         "face_detailer": _parse_face_detailer_settings(face_detailer),
@@ -2462,6 +2467,13 @@ def _parse_face_detailer_settings(raw: str) -> dict:
     except Exception:
         return {}
     return parsed if isinstance(parsed, dict) else {}
+
+
+def _parse_face_swap_request(raw: str) -> dict | None:
+    try:
+        return normalize_face_swap_request(raw)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 def _resolve_identity_adapter_preset(adapter_cfg: dict) -> dict:
