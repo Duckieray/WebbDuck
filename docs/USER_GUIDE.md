@@ -84,6 +84,74 @@ Click an image to inspect it full size.
 
 ## Core Generation Controls
 
+### Checkpoint Families
+
+WebbDuck routes each checkpoint to the right runtime automatically: SDXL, FLUX /
+FLUX.2, Krea 2, Qwen-Image, and MOSS-Image. MOSS-Image checkpoints run
+text-to-image with 50 steps and CFG 3 by default, and dimensions must be
+multiples of 16. Negative prompts, LoRAs, and reference-image identity
+conditioning are supported. On a 16 GB card, MOSS-Image tunes itself
+automatically: the text encoder is used once for the prompt and reference
+images and then freed, and the image model stays resident on the GPU for
+denoising.
+
+MOSS-Image LoRA picker entries come from the catalog, which classifies adapters
+as `moss_image` from their training metadata or tensor layout. Put MOSS LoRAs in
+`lora/moss/` if detection cannot tell them apart.
+
+Identity / Persona reference conditioning on MOSS-Image needs an edit adapter.
+The recommended one is `armV5` (Apache-2.0, from
+[akhaliq/MOSS-Image-Edit-HQ](https://huggingface.co/akhaliq/MOSS-Image-Edit-HQ),
+file `weights/armV5/armV5.safetensors`). Save it as `lora/moss/armV5.safetensors`
+and it is attached automatically whenever a reference is used and no other edit
+adapter is selected. Enable the section, pick one reference photo, and prompt the
+new scene. WebbDuck reads the reference through the Qwen3.5 vision tower, appends
+its latent after the text tokens, and prefixes the prompt with the adapter's
+wording (`Keep the same person from Picture 1.` for armV5). By default only the
+face of the reference photo is used: the photo is cropped around the detected
+face and the area outside a soft oval is grayed out, so the costume, background
+and pose are not copied. Long hair that falls outside the oval is not carried
+over. Set `identity_adapter.reference_crop` to `full` to use the whole photo
+instead. Photos with no detectable face are used unchanged. MOSS-Image uses a
+single reference; selecting another photo replaces it. The debug panel reports
+which edit adapter was used (`edit_adapter`, `edit_adapter_source`). The API
+accepts `identity_adapter.edit_adapter` (`auto`, `none`, or a registry LoRA name)
+and `identity_adapter.prompt_prefix` to override.
+
+The reference only controls the result while the prompt stays close to a portrait
+of that person. Measured on Dirty-MossV2, a short portrait prompt keeps face
+similarity around 0.71-0.74, and a short anthro or clothing tag does not cost it
+(`a cat anthro woman on a rooftop at sunset` scored 0.740). Prompts that imply a
+wider shot or an action regenerate the whole figure and therefore a new face:
+`holding a coffee cup` dropped similarity to 0.019 and produced a medium
+full-figure shot of someone else, and long scene prose collapsed the same way
+(0.067 at 38 words, against 0.692 for 39 words of quality tags). Keep MOSS
+identity prompts short, keep the shot on the face and shoulders, and get
+appearance from LoRAs or one or two short tags rather than a paragraph.
+
+CharRef v2 (`charref_v2`) is also recognized, but it was trained on anime art and
+does not keep photographic faces reliably.
+
+### Face swap (post-generation)
+
+`face_swap` is an optional pass that runs after any checkpoint finishes. The face
+of the largest person in each image is replaced with the face of a reference photo,
+using InsightFace's `inswapper_128`. The prompt, LoRAs and composition stay as
+generated, so prompts that would pull a reference-conditioned likeness away from the
+person can be used freely.
+
+- The weights are not bundled. Download `inswapper_128.onnx` into
+  `~/.insightface/models/` or set `WEBBDUCK_FACE_SWAP_MODEL`. Check the model's
+  license before using it in a public or commercial project.
+- Send the form field `face_swap` as JSON:
+  `{"enabled": true, "reference_image": "/abs/path/photo.png"}`. The reference
+  must contain a detectable face.
+- The pass is best-effort. An image with no detectable face, a missing model, or a
+  failure in one image is returned unchanged, and the reason is recorded in the
+  metadata under `face_swap_debug`.
+- The swap replaces the face only. Hair, ears and skin tone come from the
+  generation, so a hair colour that differs from the reference will stay different.
+
 ### Prompt and Token Count
 
 - Prompt length is checked by the backend tokenizer.

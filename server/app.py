@@ -52,6 +52,7 @@ from server.image_edit import (
     web_path as edit_web_path,
 )
 from core.worker import gpu_worker
+from core.face_swap import normalize_face_swap_request
 from models.registry import (
     MODEL_REGISTRY,
     LORA_REGISTRY,
@@ -893,6 +894,7 @@ async def test(
     smart_extend_pyramid_trigger_ratio: float = Form(SMART_EXTEND_PYRAMID_TRIGGER_RATIO_DEFAULT),
     clip_skip: int = Form(None),
     identity_adapter: str = Form("{}"),
+    face_swap: str = Form(""),
     vae_decoder: str = Form(""),
     vae_decoder_output: str = Form(""),
     face_detailer: str = Form(""),
@@ -930,6 +932,7 @@ async def test(
         "loras": lora_list,
         "embeddings": embedding_list,
         "identity_adapter": identity_adapter_dict,
+        "face_swap": _parse_face_swap_request(face_swap),
         "vae_decoder": vae_decoder.strip(),
         "vae_decoder_output": vae_decoder_output.strip(),
         "face_detailer": _parse_face_detailer_settings(face_detailer),
@@ -1068,6 +1071,7 @@ async def generate(
     smart_extend_pyramid_initializer: str = Form("edge_strips"),
     clip_skip: int = Form(None),
     identity_adapter: str = Form("{}"),
+    face_swap: str = Form(""),
     vae_decoder: str = Form(""),
     vae_decoder_output: str = Form(""),
     face_detailer: str = Form(""),
@@ -1110,6 +1114,7 @@ async def generate(
         "loras": lora_list,
         "embeddings": embedding_list,
         "identity_adapter": identity_adapter_dict,
+        "face_swap": _parse_face_swap_request(face_swap),
         "vae_decoder": vae_decoder.strip(),
         "vae_decoder_output": vae_decoder_output.strip(),
         "face_detailer": _parse_face_detailer_settings(face_detailer),
@@ -2464,6 +2469,13 @@ def _parse_face_detailer_settings(raw: str) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _parse_face_swap_request(raw: str) -> dict | None:
+    try:
+        return normalize_face_swap_request(raw)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 def _resolve_identity_adapter_preset(adapter_cfg: dict) -> dict:
     """Merge a saved preset into the identity adapter config.
 
@@ -2502,6 +2514,11 @@ def _resolve_identity_adapter_preset(adapter_cfg: dict) -> dict:
     adapter_cfg.setdefault("fit_mode", preset.get("fit_mode", "fit"))
     adapter_cfg.setdefault("lora_scale", preset.get("lora_scale", 1.0))
     adapter_cfg.setdefault("lora_rank", preset.get("lora_rank"))
+    # MOSS-Image edit conditioning keeps its single-reference sampling policy.
+    adapter_cfg.setdefault(
+        "isolate_references", bool(preset.get("isolate_references", True))
+    )
+    adapter_cfg.setdefault("reference_pixels", preset.get("reference_pixels", 768 * 768))
     return adapter_cfg
 
 @app.get("/ip-adapter/refs")
@@ -2558,6 +2575,9 @@ class PresetData(BaseModel):
     grounding_px: int = 768
     fit_mode: str = "fit"
     lora_rank: str | None = None
+    # MOSS-Image edit conditioning policy (single reference, cached ref K/V).
+    isolate_references: bool = True
+    reference_pixels: int = 768 * 768
 
 @app.post("/ip-adapter/presets")
 async def save_preset(data: PresetData):
@@ -2579,6 +2599,8 @@ async def save_preset(data: PresetData):
         "grounding_px": data.grounding_px,
         "fit_mode": data.fit_mode,
         "lora_rank": data.lora_rank,
+        "isolate_references": data.isolate_references,
+        "reference_pixels": data.reference_pixels,
     }
     PRESETS_FILE.write_text(json.dumps(presets, indent=2))
     return {"ok": True}
